@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "143810006430",
+    "project_id": "fashionfit-ai-aea9c",
+    "storage_bucket": "fashionfit-ai-aea9c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:143810006430:android:56ae09510f89175a665a8f",
+        "android_client_info": {
+          "package_name": "com.example.fashionfitai"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "143810006430-gh3aenf1tccjiivcaa0naeq8geuua931.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.fashionfitai",
+            "certificate_hash": "add9eff58306964cd7b8eae3cc6145b90b215c4f"
+          }
+        },
+        {
+          "client_id": "143810006430-r6t3u0kl3fve5oav0iko1pm1gcpc46bn.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCnrQ1C9Z4iYfErVe9gEgeQPETFqXB5gZ0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "143810006430-r6t3u0kl3fve5oav0iko1pm1gcpc46bn.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

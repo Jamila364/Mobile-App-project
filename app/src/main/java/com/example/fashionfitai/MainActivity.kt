@@ -34,17 +34,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 private val Pink = Color(0xFFB85C78)
 private val LightPink = Color(0xFFFCEEF2)
 private val Cream = Color(0xFFFFFAF7)
 private val Dark = Color(0xFF382A30)
 
+data class OutfitRecommendation(
+    val top: String,
+    val bottom: String,
+    val shoes: String,
+    val occasion: String
+)
+
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContent {
             StyleSenseApp()
         }
@@ -56,6 +69,7 @@ fun StyleSenseApp() {
 
     val vm: AuthViewModel = viewModel()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var backStack by remember {
         mutableStateOf(listOf("Splash"))
@@ -63,7 +77,21 @@ fun StyleSenseApp() {
 
     var clothes by remember {
         mutableStateOf(
-            listOf("White Shirt", "Blue Jeans", "Black Shoes")
+            listOf(
+                "White Shirt",
+                "Blue Jeans",
+                "Black Shoes"
+            )
+        )
+    }
+
+    var categoryByItem by remember {
+        mutableStateOf(
+            mapOf(
+                "White Shirt" to "Shirt",
+                "Blue Jeans" to "Jeans",
+                "Black Shoes" to "Shoes"
+            )
         )
     }
 
@@ -91,22 +119,54 @@ fun StyleSenseApp() {
         mutableStateOf<Map<String, String>>(emptyMap())
     }
 
-    // Selected clothing item for Details screen
     var selectedClothing by remember {
         mutableStateOf<String?>(null)
     }
 
+    var aiResults by remember {
+        mutableStateOf<List<Pair<String, Float>>>(emptyList())
+    }
+
+    var aiLoading by remember {
+        mutableStateOf(false)
+    }
+
+    var aiError by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    var recommendationItems by remember {
+        mutableStateOf<List<OutfitRecommendation>>(emptyList())
+    }
+
+    var activeAiItem by remember {
+        mutableStateOf<String?>(null)
+    }
+
+    // Load classifier only when needed.
+    val classifier = remember {
+        FashionClassifier(context)
+    }
+
+    DisposableEffect(classifier) {
+        onDispose {
+            classifier.close()
+        }
+    }
+
     val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview()
+        ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
+
         bitmap?.let {
             selectedPhotoPath = saveBitmapToStorage(context, it)
         }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        ActivityResultContracts.GetContent()
     ) { uri ->
+
         uri?.let {
             selectedPhotoPath = saveGalleryImage(context, it)
         }
@@ -119,6 +179,7 @@ fun StyleSenseApp() {
     )
 
     fun navigateTo(route: String) {
+
         if (route in rootScreens) {
             backStack = listOf(route)
         } else if (backStack.last() != route) {
@@ -127,6 +188,7 @@ fun StyleSenseApp() {
     }
 
     fun goBack() {
+
         if (backStack.size > 1) {
             backStack = backStack.dropLast(1)
         } else if (screen != "Home") {
@@ -134,7 +196,168 @@ fun StyleSenseApp() {
         }
     }
 
+    // AI clothing recognition
+
+    fun classifyClothing(item: String) {
+
+        val path = photoPaths[item]
+
+        if (path == null) {
+            aiError = "Please add a photo for this clothing item."
+            return
+        }
+
+        scope.launch {
+
+            aiLoading = true
+            aiError = null
+            aiResults = emptyList()
+            activeAiItem = item
+
+            try {
+
+                val results = withContext(Dispatchers.Default) {
+
+                    val bitmap = BitmapFactory.decodeFile(path)
+                        ?: throw Exception("Unable to load image.")
+
+                    classifier.predict(bitmap)
+                }
+
+                aiResults = results
+
+            } catch (e: Exception) {
+
+                aiError = e.message ?: "AI recognition failed."
+
+            } finally {
+
+                aiLoading = false
+            }
+        }
+    }
+
+    // Complete outfit recommendation generator
+
+    fun generateRecommendations() {
+
+        aiLoading = true
+        aiError = null
+        recommendationItems = emptyList()
+
+        val tops = clothes.filter { item ->
+
+            categoryByItem[item] in listOf(
+                "Shirt",
+                "T-Shirt"
+            )
+        }
+
+        val bottoms = clothes.filter { item ->
+
+            categoryByItem[item] in listOf(
+                "Jeans",
+                "Trousers"
+            )
+        }
+
+        val availableShoes = clothes.filter { item ->
+
+            categoryByItem[item] in listOf(
+                "Shoes",
+                "Sneakers",
+                "Heels"
+            )
+        }
+
+        val occasionShoes = when (selectedOccasion) {
+
+            "Casual" -> availableShoes.filter {
+                categoryByItem[it] in listOf(
+                    "Sneakers", "Shoes"
+                )
+            }
+
+            "Party" -> availableShoes.filter {
+                categoryByItem[it] in listOf(
+                    "Heels", "Shoes"
+                )
+            }
+
+            "Wedding" -> availableShoes.filter {
+                categoryByItem[it] in listOf(
+                    "Heels", "Shoes"
+                )
+            }
+
+            "Office" -> availableShoes.filter {
+                categoryByItem[it] == "Shoes"
+            }
+
+            "Formal" -> availableShoes.filter {
+                categoryByItem[it] in listOf(
+                    "Shoes", "Heels"
+                )
+            }
+
+            else -> availableShoes
+        }
+
+        if (tops.isEmpty()) {
+
+            aiError = "Please add a Shirt or T-Shirt to your wardrobe."
+            aiLoading = false
+            return
+        }
+
+        if (bottoms.isEmpty()) {
+
+            aiError = "Please add Jeans or Trousers to your wardrobe."
+            aiLoading = false
+            return
+        }
+
+        if (occasionShoes.isEmpty()) {
+
+            aiError = "Please add suitable shoes for $selectedOccasion."
+            aiLoading = false
+            return
+        }
+
+        val combinations = mutableListOf<OutfitRecommendation>()
+
+        for (top in tops) {
+
+            for (bottom in bottoms) {
+
+                for (shoe in occasionShoes) {
+
+                    combinations.add(
+                        OutfitRecommendation(
+                            top = top,
+                            bottom = bottom,
+                            shoes = shoe,
+                            occasion = selectedOccasion
+                        )
+                    )
+                }
+            }
+        }
+
+        recommendationItems = combinations
+            .distinct()
+            .shuffled()
+            .take(3)
+
+        aiLoading = false
+
+        if (recommendationItems.isEmpty()) {
+            aiError = "No outfit combinations available."
+        }
+    }
+
     BackHandler(enabled = screen != "Home") {
+
         if (screen == "Login") {
             backStack = listOf("Home")
         } else {
@@ -154,7 +377,9 @@ fun StyleSenseApp() {
         when (screen) {
 
             "Splash" -> {
+
                 SplashScreen {
+
                     backStack = listOf(
                         if (vm.isLoggedIn) "Home" else "Login"
                     )
@@ -162,6 +387,7 @@ fun StyleSenseApp() {
             }
 
             "Login" -> {
+
                 LoginScreen(
                     vm = vm,
                     onLoggedIn = {
@@ -175,6 +401,7 @@ fun StyleSenseApp() {
             }
 
             "Signup" -> {
+
                 SignUpScreen(
                     vm = vm,
                     onSignedUp = {
@@ -188,6 +415,7 @@ fun StyleSenseApp() {
             }
 
             else -> {
+
                 MainAppScreen(
                     screen = screen,
                     onNavigate = { navigateTo(it) },
@@ -201,8 +429,8 @@ fun StyleSenseApp() {
 
                     selectedClothing = selectedClothing,
 
-                    onDetailsClick = { item ->
-                        selectedClothing = item
+                    onDetailsClick = {
+                        selectedClothing = it
                         navigateTo("Clothing Details")
                     },
 
@@ -215,27 +443,46 @@ fun StyleSenseApp() {
                     },
 
                     onAddClothes = {
+
                         if (clothingName.isNotBlank()) {
+
                             val name = clothingName.trim()
 
-                            clothes = clothes + name
+                            if (name !in clothes) {
 
-                            selectedPhotoPath?.let { path ->
-                                photoPaths = photoPaths + (name to path)
+                                clothes = clothes + name
+
+                                categoryByItem =
+                                    categoryByItem + (
+                                            name to clothingCategory
+                                            )
+
+                                selectedPhotoPath?.let { path ->
+
+                                    photoPaths =
+                                        photoPaths + (name to path)
+                                }
+
+                                clothingName = ""
+                                selectedPhotoPath = null
+
+                                navigateTo("Wardrobe")
+
+                            } else {
+
+                                aiError = "This clothing item already exists."
                             }
-
-                            clothingName = ""
-                            selectedPhotoPath = null
-                            navigateTo("Wardrobe")
                         }
                     },
 
                     onDelete = { item ->
-                        photoPaths[item]?.let { path ->
-                            File(path).delete()
+
+                        photoPaths[item]?.let {
+                            File(it).delete()
                         }
 
                         photoPaths = photoPaths - item
+                        categoryByItem = categoryByItem - item
                         clothes = clothes - item
                         favorites = favorites - item
 
@@ -245,6 +492,7 @@ fun StyleSenseApp() {
                     },
 
                     onFavorite = {
+
                         favorites = if (favorites.contains(it)) {
                             favorites - it
                         } else {
@@ -253,13 +501,35 @@ fun StyleSenseApp() {
                     },
 
                     clothingName = clothingName,
-                    onClothingName = { clothingName = it },
+                    onClothingName = {
+                        clothingName = it
+                    },
 
                     category = clothingCategory,
-                    onCategory = { clothingCategory = it },
+                    onCategory = {
+                        clothingCategory = it
+                    },
 
                     occasion = selectedOccasion,
-                    onOccasion = { selectedOccasion = it },
+                    onOccasion = {
+                        selectedOccasion = it
+                        aiError = null
+                        recommendationItems = emptyList()
+                    },
+
+                    aiResults = aiResults,
+                    aiLoading = aiLoading,
+                    aiError = aiError,
+                    recommendationItems = recommendationItems,
+                    activeAiItem = activeAiItem,
+
+                    onRecognize = {
+                        classifyClothing(it)
+                    },
+
+                    onGenerate = {
+                        generateRecommendations()
+                    },
 
                     userName = vm.userName,
                     userEmail = vm.userEmail,
@@ -307,6 +577,15 @@ fun MainAppScreen(
     occasion: String,
     onOccasion: (String) -> Unit,
 
+    aiResults: List<Pair<String, Float>>,
+    aiLoading: Boolean,
+    aiError: String?,
+    recommendationItems: List<OutfitRecommendation>,
+    activeAiItem: String?,
+
+    onRecognize: (String) -> Unit,
+    onGenerate: () -> Unit,
+
     userName: String,
     userEmail: String,
     onLogout: () -> Unit
@@ -320,10 +599,15 @@ fun MainAppScreen(
         containerColor = Cream,
 
         topBar = {
+
             TopAppBar(
+
                 navigationIcon = {
+
                     if (screen !in rootScreens) {
+
                         IconButton(onClick = onBack) {
+
                             Icon(
                                 Icons.Default.ArrowBack,
                                 contentDescription = "Back",
@@ -332,13 +616,16 @@ fun MainAppScreen(
                         }
                     }
                 },
+
                 title = {
+
                     Text(
                         "FashionFit AI",
                         color = Pink,
                         fontWeight = FontWeight.Bold
                     )
                 },
+
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Cream
                 )
@@ -346,43 +633,34 @@ fun MainAppScreen(
         },
 
         bottomBar = {
-            NavigationBar(
-                containerColor = Color.White
-            ) {
+
+            NavigationBar(containerColor = Color.White) {
 
                 NavigationBarItem(
                     selected = screen == "Home",
                     onClick = { onNavigate("Home") },
-                    icon = {
-                        Icon(Icons.Default.Home, null)
-                    },
+                    icon = { Icon(Icons.Default.Home, null) },
                     label = { Text("Home") }
                 )
 
                 NavigationBarItem(
                     selected = screen == "Wardrobe",
                     onClick = { onNavigate("Wardrobe") },
-                    icon = {
-                        Icon(Icons.Default.Checkroom, null)
-                    },
+                    icon = { Icon(Icons.Default.Checkroom, null) },
                     label = { Text("Wardrobe") }
                 )
 
                 NavigationBarItem(
                     selected = screen == "Outfits",
                     onClick = { onNavigate("Outfits") },
-                    icon = {
-                        Icon(Icons.Default.AutoAwesome, null)
-                    },
+                    icon = { Icon(Icons.Default.AutoAwesome, null) },
                     label = { Text("Outfits") }
                 )
 
                 NavigationBarItem(
                     selected = screen == "Profile",
                     onClick = { onNavigate("Profile") },
-                    icon = {
-                        Icon(Icons.Default.Person, null)
-                    },
+                    icon = { Icon(Icons.Default.Person, null) },
                     label = { Text("Profile") }
                 )
             }
@@ -395,17 +673,18 @@ fun MainAppScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 18.dp),
+
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
 
             item {
+
                 when (screen) {
 
                     "Home" -> {
+
                         Heading(
-                            "Hello, ${
-                                userName.ifBlank { "Fashion Lover" }
-                            }!"
+                            "Hello, ${userName.ifBlank { "Fashion Lover" }}!"
                         )
 
                         Text("What would you like to wear today?")
@@ -419,7 +698,7 @@ fun MainAppScreen(
 
                         FeatureCard(
                             "✨ AI Outfit Generator",
-                            "Get outfit recommendations"
+                            "Get complete outfit recommendations"
                         ) {
                             onNavigate("AI Generator")
                         }
@@ -454,7 +733,9 @@ fun MainAppScreen(
                     }
 
                     "Wardrobe" -> {
+
                         Heading("My Wardrobe")
+
                         Text("Your personal clothing collection")
 
                         MainButton("＋ Add Clothes") {
@@ -462,16 +743,13 @@ fun MainAppScreen(
                         }
 
                         if (clothes.isEmpty()) {
-                            Text(
-                                "Your wardrobe is empty. Add your first clothing item!"
-                            )
+                            Text("Your wardrobe is empty.")
                         }
                     }
 
                     "Add Clothes" -> {
-                        Heading("Add New Clothes")
 
-                        Text("Add your clothing information below.")
+                        Heading("Add New Clothes")
 
                         OutlinedTextField(
                             value = clothingName,
@@ -481,8 +759,6 @@ fun MainAppScreen(
                             shape = RoundedCornerShape(14.dp)
                         )
 
-                        Spacer(Modifier.height(8.dp))
-
                         Text(
                             "Select Category",
                             fontWeight = FontWeight.Bold
@@ -490,36 +766,38 @@ fun MainAppScreen(
 
                         listOf(
                             "Shirt",
-                            "Pants",
+                            "T-Shirt",
+                            "Jeans",
+                            "Trousers",
                             "Dress",
+                            "Traditional Dress",
                             "Shoes",
+                            "Sneakers",
+                            "Heels",
                             "Accessories"
                         ).forEach { option ->
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+
                                 RadioButton(
                                     selected = category == option,
                                     onClick = {
                                         onCategory(option)
                                     }
                                 )
+
                                 Text(option)
                             }
                         }
 
-                        Spacer(Modifier.height(8.dp))
-
-                        Text(
-                            "Add Clothing Photo",
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("Add Clothing Photo")
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
+
                             OutlinedButton(
                                 onClick = onCameraClick,
                                 modifier = Modifier.weight(1f)
@@ -536,12 +814,16 @@ fun MainAppScreen(
                         }
 
                         photoPath?.let { path ->
-                            val bitmap = BitmapFactory.decodeFile(path)
+
+                            val bitmap = remember(path) {
+                                BitmapFactory.decodeFile(path)
+                            }
 
                             bitmap?.let {
+
                                 Image(
                                     bitmap = it.asImageBitmap(),
-                                    contentDescription = "Selected clothing photo",
+                                    contentDescription = "Selected photo",
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(200.dp),
@@ -555,7 +837,6 @@ fun MainAppScreen(
                         }
                     }
 
-                    // NEW CLOTHING DETAILS SCREEN
                     "Clothing Details" -> {
 
                         Heading("Clothing Details")
@@ -564,41 +845,30 @@ fun MainAppScreen(
 
                         if (item != null && clothes.contains(item)) {
 
-                            val path = photoPaths[item]
+                            photoPaths[item]?.let { path ->
 
-                            if (path != null) {
-                                val bitmap = BitmapFactory.decodeFile(path)
+                                val bitmap = remember(path) {
+                                    BitmapFactory.decodeFile(path)
+                                }
 
                                 bitmap?.let {
+
                                     Image(
                                         bitmap = it.asImageBitmap(),
                                         contentDescription = item,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(280.dp),
+                                            .height(250.dp),
                                         contentScale = ContentScale.Crop
                                     )
                                 }
-                            } else {
-                                Text("No photo available for this item.")
                             }
 
-                            Spacer(Modifier.height(10.dp))
-
                             Text(
-                                text = item,
+                                item,
                                 fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Dark
+                                fontWeight = FontWeight.Bold
                             )
-
-                            Text(
-                                text = "Category: $category",
-                                fontSize = 16.sp,
-                                color = Dark
-                            )
-
-                            Spacer(Modifier.height(15.dp))
 
                             MainButton(
                                 if (favorites.contains(item))
@@ -609,34 +879,77 @@ fun MainAppScreen(
                                 onFavorite(item)
                             }
 
+                            MainButton("Recognize with AI") {
+                                onRecognize(item)
+                                onNavigate("Recognition")
+                            }
+
                             MainButton("Delete Clothing") {
                                 onDelete(item)
                                 onBack()
                             }
 
-                            OutlinedButton(
-                                onClick = onBack,
+                        } else {
+
+                            Text("Clothing item not found.")
+                        }
+                    }
+
+                    "Recognition" -> {
+
+                        Heading("AI Clothing Recognition")
+
+                        Text("Model prediction for: $activeAiItem")
+
+                        if (aiLoading) {
+                            CircularProgressIndicator()
+                            Text("Analyzing image...")
+                        }
+
+                        aiError?.let {
+                            Text(it, color = Color.Red)
+                        }
+
+                        aiResults.forEach { (label, confidence) ->
+
+                            Card(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Back to Wardrobe")
-                            }
 
-                        } else {
-                            Text("Clothing item not found.")
+                                Column(
+                                    Modifier.padding(15.dp)
+                                ) {
 
-                            MainButton("Back to Wardrobe") {
-                                onBack()
+                                    Text(
+                                        label,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+
+                                    Text(
+                                        "Confidence: ${
+                                            String.format(
+                                                Locale.US,
+                                                "%.2f",
+                                                confidence * 100
+                                            )
+                                        }%"
+                                    )
+                                }
                             }
                         }
                     }
 
                     "Outfits" -> {
+
                         Heading("Outfit Creator")
+
                         Text("Create your own clothing combinations.")
+
                         Text("Your Wardrobe Items:")
 
-                        if (clothes.isEmpty()) {
-                            Text("Add clothes to your wardrobe first.")
+                        clothes.forEach {
+                            Text("👗 $it")
                         }
 
                         MainButton("Preview Outfit") {
@@ -645,22 +958,27 @@ fun MainAppScreen(
                     }
 
                     "Outfit Preview" -> {
+
                         Heading("Outfit Preview")
-                        Text("Your selected outfit combination")
 
                         clothes.forEach {
                             Text("👗 $it")
                         }
 
                         MainButton("Save to Favorites") {
-                            clothes.forEach { onFavorite(it) }
+                            clothes.forEach {
+                                onFavorite(it)
+                            }
+
                             onNavigate("Favorites")
                         }
                     }
 
                     "AI Generator" -> {
+
                         Heading("AI Outfit Generator")
-                        Text("Choose an occasion for your outfit.")
+
+                        Text("Choose an occasion:")
 
                         listOf(
                             "Casual",
@@ -673,75 +991,164 @@ fun MainAppScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+
                                 RadioButton(
                                     selected = occasion == option,
                                     onClick = {
                                         onOccasion(option)
                                     }
                                 )
+
                                 Text(option)
                             }
                         }
 
-                        MainButton("Generate Outfit") {
+                        Spacer(Modifier.height(10.dp))
+
+                        MainButton("Generate Complete Outfit") {
+                            onGenerate()
                             onNavigate("AI Recommendations")
                         }
                     }
 
                     "AI Recommendations" -> {
-                        Heading("Outfit Recommendations")
-                        Text("Selected Occasion: $occasion")
-                        Text("Suggested items from your wardrobe:")
 
-                        clothes.forEach {
-                            Text("✨ $it")
+                        Heading("AI Outfit Recommendations")
+
+                        Text("Selected Occasion: $occasion")
+
+                        if (aiLoading) {
+
+                            CircularProgressIndicator()
+
+                            Text("Generating outfit combinations...")
                         }
 
-                        Text(
-                            "Demo suggestions only. AI model integration is not connected yet."
-                        )
+                        aiError?.let {
+
+                            Text(
+                                it,
+                                color = Color.Red,
+                                fontSize = 16.sp
+                            )
+                        }
+
+                        if (recommendationItems.isNotEmpty()) {
+
+                            Text(
+                                "Your Complete Outfit Suggestions",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+
+                            recommendationItems.forEachIndexed {
+                                    index, outfit ->
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = LightPink
+                                    )
+                                ) {
+
+                                    Column(
+                                        modifier = Modifier.padding(18.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+
+                                        Text(
+                                            "✨ Outfit ${index + 1}",
+                                            fontSize = 21.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Pink
+                                        )
+
+                                        Divider()
+
+                                        Text(
+                                            "👚 Shirt: ${outfit.top}",
+                                            fontSize = 17.sp
+                                        )
+
+                                        Text(
+                                            "👖 Trousers: ${outfit.bottom}",
+                                            fontSize = 17.sp
+                                        )
+
+                                        Text(
+                                            "👟 Shoes: ${outfit.shoes}",
+                                            fontSize = 17.sp
+                                        )
+
+                                        Text(
+                                            "Occasion: ${outfit.occasion}",
+                                            fontWeight = FontWeight.Bold,
+                                            color = Dark
+                                        )
+                                    }
+                                }
+                            }
+
+                            MainButton("Generate More Outfits") {
+                                onGenerate()
+                            }
+                        }
                     }
 
                     "Calendar" -> {
+
                         Heading("Outfit Planner")
-                        Text("Plan your daily and weekly outfits.")
-                        Text("Monday - Casual Outfit")
-                        Text("Tuesday - Office Outfit")
-                        Text("Wednesday - Party Outfit")
-                        Text("Thursday - Formal Outfit")
-                        Text("Friday - Favorite Outfit")
+
+                        listOf(
+                            "Monday - Casual Outfit",
+                            "Tuesday - Office Outfit",
+                            "Wednesday - Party Outfit",
+                            "Thursday - Formal Outfit",
+                            "Friday - Favorite Outfit"
+                        ).forEach {
+                            Text(it)
+                        }
                     }
 
                     "Favorites" -> {
+
                         Heading("My Favorites")
-                        Text("Your saved clothing items.")
 
                         if (favorites.isEmpty()) {
                             Text("No favorites saved yet.")
                         }
+
+                        favorites.forEach {
+                            Text("❤️ $it")
+                        }
                     }
 
                     "Wishlist" -> {
+
                         Heading("My Wishlist")
-                        Text("Save your desired clothing items here.")
+
                         Text("Your wishlist is currently empty.")
                     }
 
                     "Assistant" -> {
+
                         Heading("AI Fashion Assistant")
-                        Text("Ask fashion-related questions.")
-                        Text("Example: What should I wear to a party?")
-                        Text("AI chat integration will be added later.")
+
+                        Text(
+                            "Fashion advice assistant will be added separately."
+                        )
                     }
 
                     "Profile" -> {
+
                         Heading("My Profile")
+
                         Text(
                             "Name: ${userName.ifBlank { "Fashion Lover" }}"
                         )
+
                         Text("Email: $userEmail")
-                        Text("Fashion Preferences")
-                        Text("Account Settings")
 
                         MainButton("Logout") {
                             onLogout()
@@ -749,7 +1156,9 @@ fun MainAppScreen(
                     }
 
                     else -> {
+
                         Heading("Screen Not Found")
+
                         MainButton("Go Home") {
                             onNavigate("Home")
                         }
@@ -757,25 +1166,25 @@ fun MainAppScreen(
                 }
             }
 
-            // Wardrobe clothing cards
             if (screen == "Wardrobe") {
+
                 items(clothes) { item ->
 
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
                         shape = RoundedCornerShape(16.dp)
                     ) {
-                        Column(
-                            Modifier.padding(15.dp)
-                        ) {
+
+                        Column(Modifier.padding(15.dp)) {
 
                             photoPaths[item]?.let { path ->
-                                val bitmap = BitmapFactory.decodeFile(path)
+
+                                val bitmap = remember(path) {
+                                    BitmapFactory.decodeFile(path)
+                                }
 
                                 bitmap?.let {
+
                                     Image(
                                         bitmap = it.asImageBitmap(),
                                         contentDescription = item,
@@ -784,20 +1193,16 @@ fun MainAppScreen(
                                             .height(180.dp),
                                         contentScale = ContentScale.Crop
                                     )
-
-                                    Spacer(Modifier.height(10.dp))
                                 }
                             }
 
                             Text(
-                                "👕 $item",
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium
+                                item,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
                             )
 
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Row {
 
                                 TextButton(
                                     onClick = {
@@ -814,7 +1219,9 @@ fun MainAppScreen(
                                 ) {
                                     Text(
                                         if (favorites.contains(item))
-                                            "♥ Saved" else "♡ Favorite"
+                                            "♥ Saved"
+                                        else
+                                            "♡ Favorite"
                                     )
                                 }
 
@@ -823,20 +1230,11 @@ fun MainAppScreen(
                                         onDelete(item)
                                     }
                                 ) {
-                                    Text(
-                                        "Delete",
-                                        color = Color.Red
-                                    )
+                                    Text("Delete", color = Color.Red)
                                 }
                             }
                         }
                     }
-                }
-            }
-
-            if (screen == "Favorites") {
-                items(favorites) { item ->
-                    Text("❤️ $item")
                 }
             }
 
@@ -849,12 +1247,14 @@ fun MainAppScreen(
 
 @Composable
 fun Heading(title: String) {
+
     Text(
         title,
         fontSize = 25.sp,
         fontWeight = FontWeight.Bold,
         color = Pink
     )
+
     Spacer(Modifier.height(8.dp))
 }
 
@@ -863,6 +1263,7 @@ fun MainButton(
     title: String,
     onClick: () -> Unit
 ) {
+
     Button(
         onClick = onClick,
         modifier = Modifier
@@ -873,6 +1274,7 @@ fun MainButton(
             containerColor = Pink
         )
     ) {
+
         Text(
             title,
             fontSize = 16.sp,
@@ -887,6 +1289,7 @@ fun FeatureCard(
     description: String,
     onClick: () -> Unit
 ) {
+
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -895,9 +1298,9 @@ fun FeatureCard(
             containerColor = LightPink
         )
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp)
-        ) {
+
+        Column(Modifier.padding(20.dp)) {
+
             Text(
                 title,
                 fontSize = 19.sp,
@@ -907,25 +1310,23 @@ fun FeatureCard(
 
             Spacer(Modifier.height(5.dp))
 
-            Text(
-                description,
-                color = Dark
-            )
+            Text(description, color = Dark)
         }
     }
 }
 
-// Save camera photo in app storage
 private fun saveBitmapToStorage(
     context: Context,
     bitmap: Bitmap
 ): String {
+
     val file = File(
         context.filesDir,
         "clothing_${System.currentTimeMillis()}.jpg"
     )
 
     FileOutputStream(file).use { output ->
+
         bitmap.compress(
             Bitmap.CompressFormat.JPEG,
             90,
@@ -936,29 +1337,32 @@ private fun saveBitmapToStorage(
     return file.absolutePath
 }
 
-// Save gallery photo in app storage
 private fun saveGalleryImage(
     context: Context,
     uri: Uri
 ): String? {
+
     return try {
+
         val file = File(
             context.filesDir,
             "clothing_${System.currentTimeMillis()}.jpg"
         )
 
-        val inputStream = context.contentResolver.openInputStream(uri)
+        val input = context.contentResolver.openInputStream(uri)
             ?: return null
 
-        inputStream.use { input ->
+        input.use { source ->
+
             FileOutputStream(file).use { output ->
-                input.copyTo(output)
+                source.copyTo(output)
             }
         }
 
         file.absolutePath
 
-    } catch (exception: Exception) {
+    } catch (e: Exception) {
+
         null
     }
 }

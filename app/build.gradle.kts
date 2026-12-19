@@ -63,9 +63,14 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
     implementation("androidx.compose.material:material-icons-extended")
 
-    // Firebase
+
+// Firebase
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
+
     implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-storage")
+
 
     // Google Sign-In using Credential Manager
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")

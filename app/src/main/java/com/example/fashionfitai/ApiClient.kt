@@ -42,7 +42,7 @@ object ApiClient {
     //  - Android emulator:                 http://10.0.2.2:8000/
     //  - Real phone via USB (adb reverse): http://localhost:8000/
     //  - Real phone on same WiFi:          http://<PC-IP>:8000/
-    private const val BASE_URL = "http://10.0.2.2:8000/"
+    private const val BASE_URL = "http://192.168.1.5:8000/"
 
     // Simple shared secret so strangers can't use your backend. Must match APP_KEY on the server.
     private const val APP_KEY = "change-me"

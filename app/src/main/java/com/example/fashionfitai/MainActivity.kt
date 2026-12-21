@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Button
@@ -60,6 +61,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.FileProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -129,16 +132,8 @@ fun StyleSenseApp() {
     val scope = rememberCoroutineScope()
 
     val backStack = remember { mutableStateOf(listOf("Splash")) }
-    val clothes = remember { mutableStateOf(listOf("White Shirt", "Blue Jeans", "Black Shoes")) }
-    val categoryByItem = remember {
-        mutableStateOf(
-            mapOf(
-                "White Shirt" to "Shirt",
-                "Blue Jeans" to "Jeans",
-                "Black Shoes" to "Shoes"
-            )
-        )
-    }
+    val clothes = remember { mutableStateOf<List<String>>(emptyList()) }
+    val categoryByItem = remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val favorites = remember { mutableStateOf<List<String>>(emptyList()) }
     val clothingName = remember { mutableStateOf("") }
     val clothingCategory = remember { mutableStateOf("Shirt") }
@@ -185,6 +180,27 @@ fun StyleSenseApp() {
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let { personPhotoPath.value = saveGalleryImage(context, it) }
+    }
+
+    // Full-quality camera photo for the try-on person image (saved straight to a file via FileProvider)
+    val pendingPersonPhoto = rememberSaveable { mutableStateOf<String?>(null) }
+    val personCameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingPersonPhoto.value
+        if (success && path != null) {
+            personPhotoPath.value = path
+        } else if (path != null) {
+            File(path).delete()
+        }
+        pendingPersonPhoto.value = null
+    }
+
+    fun launchPersonCamera() {
+        val file = File(context.filesDir, "person_${System.currentTimeMillis()}.jpg")
+        pendingPersonPhoto.value = file.absolutePath
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        personCameraLauncher.launch(uri)
     }
 
     val screen = backStack.value.last()
@@ -357,6 +373,7 @@ fun StyleSenseApp() {
                 onNavigate = { navigateTo(it) },
                 onBack = { goBack() },
                 clothes = clothes.value,
+                categories = categoryByItem.value,
                 favorites = favorites.value,
                 photoPath = selectedPhotoPath.value,
                 photoPaths = photoPaths.value,
@@ -421,6 +438,7 @@ fun StyleSenseApp() {
                 onGenerateMore = { generateRecommendations(append = true) },
                 personPhotoPath = personPhotoPath.value,
                 onPickPersonPhoto = { personGalleryLauncher.launch("image/*") },
+                onTakePersonPhoto = { launchPersonCamera() },
                 onAsk = { q ->
                     // last message in the list is the question we just added, so leave it out of history
                     val history = assistantMessages.dropLast(1).takeLast(10).map {
@@ -447,6 +465,7 @@ fun MainAppScreen(
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
     clothes: List<String>,
+    categories: Map<String, String>,
     favorites: List<String>,
     photoPath: String?,
     photoPaths: Map<String, String>,
@@ -474,6 +493,7 @@ fun MainAppScreen(
     onGenerateMore: () -> Unit,
     personPhotoPath: String?,
     onPickPersonPhoto: () -> Unit,
+    onTakePersonPhoto: () -> Unit,
     onAsk: suspend (String) -> String,
     userName: String,
     userEmail: String,
@@ -553,8 +573,17 @@ fun MainAppScreen(
                         "Wardrobe" -> {
                             Heading("My Wardrobe")
                             MainButton("＋ Add Clothes") { onNavigate("Add Clothes") }
+                            if (clothes.isEmpty()) {
+                                Text("Your wardrobe is empty. Tap Add Clothes to add your first item.", color = Color.Gray)
+                            }
                             clothes.forEach { item ->
-                                FeatureCard(item, "Tap to view details") { onDetailsClick(item) }
+                                WardrobeItemCard(
+                                    name = item,
+                                    photoPath = photoPaths[item],
+                                    category = categories[item],
+                                    onClick = { onDetailsClick(item) },
+                                    onDelete = { onDelete(item) }
+                                )
                             }
                         }
 
@@ -586,6 +615,13 @@ fun MainAppScreen(
                                         contentScale = ContentScale.Crop
                                     )
                                 }
+                            }
+                            if (photoPath == null) {
+                                Text(
+                                    "Tip: add a photo with Camera or Gallery so this item shows in your wardrobe.",
+                                    color = Color.Gray,
+                                    fontSize = 13.sp
+                                )
                             }
                             MainButton("Save Clothing") { onAddClothes() }
                         }
@@ -653,8 +689,13 @@ fun MainAppScreen(
                                         .clip(RoundedCornerShape(12.dp))
                                 )
                             }
-                            OutlinedButton(onClick = onPickPersonPhoto, modifier = Modifier.fillMaxWidth()) {
-                                Text(if (personPhotoPath == null) "🖼 Upload Your Photo" else "🖼 Change Your Photo")
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(onClick = onTakePersonPhoto, modifier = Modifier.weight(1f)) {
+                                    Text("📷 Take Photo")
+                                }
+                                OutlinedButton(onClick = onPickPersonPhoto, modifier = Modifier.weight(1f)) {
+                                    Text("🖼 Gallery")
+                                }
                             }
                             MainButton("Generate Outfits") {
                                 onGenerate()
@@ -811,6 +852,61 @@ private fun FeatureCard(title: String, subtitle: String, onClick: () -> Unit) {
             Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Dark)
             Spacer(Modifier.height(4.dp))
             Text(subtitle, fontSize = 13.sp, color = Color.Gray)
+        }
+    }
+}
+
+@Composable
+private fun WardrobeItemCard(
+    name: String,
+    photoPath: String?,
+    category: String?,
+    onClick: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val emoji = when (category) {
+        "Shirt", "T-Shirt" -> "👕"
+        "Jeans", "Trousers" -> "👖"
+        "Shoes", "Sneakers" -> "👟"
+        "Heels" -> "👠"
+        else -> "👗"
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (photoPath != null) {
+                AsyncImage(
+                    model = File(photoPath),
+                    contentDescription = name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(LightPink),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(emoji, fontSize = 28.sp)
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Dark)
+                Text("Tap to view details", fontSize = 13.sp, color = Color.Gray)
+            }
+            IconButton(onClick = onDelete) {
+                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Pink)
+            }
         }
     }
 }

@@ -24,10 +24,12 @@ import com.google.firebase.auth.FirebaseAuthWeakPasswordException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
 
 class AuthViewModel : ViewModel() {
 
@@ -36,9 +38,6 @@ class AuthViewModel : ViewModel() {
 
     private val db: FirebaseFirestore? =
         try { FirebaseFirestore.getInstance() } catch (_: Exception) { null }
-
-    private val storage: FirebaseStorage? =
-        try { FirebaseStorage.getInstance() } catch (_: Exception) { null }
 
     var loading by mutableStateOf(false)
         private set
@@ -83,7 +82,7 @@ class AuthViewModel : ViewModel() {
         auth?.currentUser?.uid?.let { db?.collection("users")?.document(it) }
 
     // Create user document without overwriting existing privacy settings.
-    private suspend fun ensureUserDocument() {
+    private suspend fun ensureUserDocument(context: Context? = null) {
         val user = auth?.currentUser ?: return
         val document = db?.collection("users")?.document(user.uid) ?: return
 
@@ -101,21 +100,27 @@ class AuthViewModel : ViewModel() {
             ).await()
         }
 
-        loadAccountSettingsInternal()
+        if (context != null) loadAccountSettingsInternal(context)
     }
 
-    private suspend fun loadAccountSettingsInternal() {
+    private suspend fun loadAccountSettingsInternal(context: Context) {
+        val uid = auth?.currentUser?.uid
+        profilePhotoUrl = uid?.let {
+            val path = context.applicationContext
+                .getSharedPreferences("profile_photo_prefs", Context.MODE_PRIVATE)
+                .getString("photo_$it", null)
+            path?.takeIf { saved -> File(saved).exists() }
+        }
+
         val document = userDocument() ?: return
         val snapshot = document.get().await()
-
         isPublic = snapshot.getBoolean("isPublic") ?: false
-        profilePhotoUrl = snapshot.getString("photoUrl")
     }
 
-    fun loadAccountSettings() {
+    fun loadAccountSettings(context: Context) {
         viewModelScope.launch {
             try {
-                loadAccountSettingsInternal()
+                loadAccountSettingsInternal(context)
             } catch (e: Exception) {
                 error = "Could not load account settings: ${e.localizedMessage}"
             }
@@ -147,7 +152,7 @@ class AuthViewModel : ViewModel() {
 
                 user.updateProfile(request).await()
 
-                userDocument()?.update("displayName", cleanName)?.await()
+                userDocument()?.set(mapOf("displayName" to cleanName), SetOptions.merge())?.await()
 
                 info = "Profile name updated successfully."
             } catch (e: Exception) {
@@ -158,8 +163,9 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    // Upload profile photo to Firebase Storage
-    fun uploadProfilePhoto(uri: Uri) {
+    // Save the selected profile photo inside this app's private phone storage.
+    // No Firebase Storage, billing plan, or Storage Rules are required.
+    fun uploadProfilePhoto(uri: Uri, context: Context) {
         clearMessages()
 
         val user = requireAuth()?.currentUser ?: run {
@@ -167,42 +173,49 @@ class AuthViewModel : ViewModel() {
             return
         }
 
-        val storageRef = storage?.reference
-            ?.child("profile_photos/${user.uid}/profile.jpg")
-
-        if (storageRef == null) {
-            error = "Firebase Storage is not configured."
-            return
-        }
-
         viewModelScope.launch {
             loading = true
             try {
-                storageRef.putFile(uri).await()
-                val downloadUrl = storageRef.downloadUrl.await().toString()
+                val appContext = context.applicationContext
+                val photoDirectory = File(appContext.filesDir, "profile_photos")
+                if (!photoDirectory.exists() && !photoDirectory.mkdirs()) {
+                    throw IllegalStateException("Could not create profile photo folder.")
+                }
 
-                val request = UserProfileChangeRequest.Builder()
-                    .setPhotoUri(Uri.parse(downloadUrl))
-                    .build()
+                val destination = File(photoDirectory, "profile_${user.uid}.jpg")
+                val input = appContext.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Could not read the selected photo.")
 
-                user.updateProfile(request).await()
+                input.use { source ->
+                    FileOutputStream(destination).use { output ->
+                        source.copyTo(output)
+                        output.flush()
+                    }
+                }
 
-                userDocument()?.update("photoUrl", downloadUrl)?.await()
+                if (!destination.exists() || destination.length() == 0L) {
+                    destination.delete()
+                    throw IllegalStateException("The selected photo could not be saved.")
+                }
 
-                profilePhotoUrl = downloadUrl
-                info = "Profile photo updated successfully."
+                appContext.getSharedPreferences("profile_photo_prefs", Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("photo_${user.uid}", destination.absolutePath)
+                    .apply()
+
+                profilePhotoUrl = destination.absolutePath
+                info = "Profile photo saved on this phone."
             } catch (e: Exception) {
-                error = "Photo upload failed: ${friendlyError(e)}"
+                error = "Photo could not be saved: ${e.localizedMessage ?: "Please choose another image."}"
             } finally {
                 loading = false
             }
         }
     }
 
-    // Remove profile photo
-    fun removeProfilePhoto() {
+    // Remove only this user's local profile photo.
+    fun removeProfilePhoto(context: Context) {
         clearMessages()
-
         val user = requireAuth()?.currentUser ?: run {
             error = "Please log in again."
             return
@@ -211,22 +224,20 @@ class AuthViewModel : ViewModel() {
         viewModelScope.launch {
             loading = true
             try {
-                storage?.reference
-                    ?.child("profile_photos/${user.uid}/profile.jpg")
-                    ?.delete()?.await()
-
-                val request = UserProfileChangeRequest.Builder()
-                    .setPhotoUri(null)
-                    .build()
-
-                user.updateProfile(request).await()
-
-                userDocument()?.update("photoUrl", null)?.await()
-
+                val prefs = context.applicationContext.getSharedPreferences(
+                    "profile_photo_prefs",
+                    Context.MODE_PRIVATE
+                )
+                val key = "photo_${user.uid}"
+                val oldPath = prefs.getString(key, null)
+                if (!oldPath.isNullOrBlank()) {
+                    runCatching { File(oldPath).delete() }
+                }
+                prefs.edit().remove(key).apply()
                 profilePhotoUrl = null
-                info = "Profile photo removed successfully."
+                info = "Profile photo removed from this phone."
             } catch (e: Exception) {
-                error = "Could not remove photo: ${friendlyError(e)}"
+                error = "Could not remove photo: ${e.localizedMessage ?: "Please try again."}"
             } finally {
                 loading = false
             }
@@ -426,7 +437,7 @@ class AuthViewModel : ViewModel() {
                         GoogleAuthProvider.getCredential(token, null)
                     ).await()
 
-                    ensureUserDocument()
+                    ensureUserDocument(context)
                     onSuccess()
                 } else {
                     error = "Google sign-in is not supported on this device."

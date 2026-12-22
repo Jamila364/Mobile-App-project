@@ -78,7 +78,7 @@ object ApiClient {
 
             chain.proceed(request)
         }
-        .connectTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
         .writeTimeout(180, TimeUnit.SECONDS)
         .readTimeout(180, TimeUnit.SECONDS)
         .callTimeout(240, TimeUnit.SECONDS)

@@ -1,7 +1,7 @@
 #  FashionFit AI
-### AI-Powered Fashion Recommendation & Virtual Try-On Android Application
+### AI-Powered Fashion Recommendation 
 
-FashionFit AI is an intelligent fashion and wardrobe management Android application designed to help users organize their clothing collections, discover personalized outfit combinations, explore new fashion styles, and virtually try on different outfits.
+FashionFit AI is an intelligent fashion and wardrobe management Android application designed to help users organize their collections, discover outfit combinations, and explore new fashion styles.
 
 The application combines Android development with Artificial Intelligence, Machine Learning, and image generation technologies to create a smarter and more interactive fashion experience.
 
@@ -11,11 +11,7 @@ The application combines Android development with Artificial Intelligence, Machi
 
 Choosing the right outfit every day can be time-consuming. People often have many clothes in their wardrobes but struggle to find suitable combinations for different occasions.
 
-FashionFit AI aims to solve this problem through an AI-powered digital wardrobe and personal fashion assistant.
-
-Users can manage their wardrobes, receive outfit recommendations, explore AI-generated fashion looks, and use virtual try-on technology.
-
-The project is being developed using Kotlin and Jetpack Compose for Android, with Python-based AI models and backend integration planned for intelligent features.
+FashionFit AI aims to solve this problem through an AI-powered digital wardrobe and personal fashion assistant.Users can manage their wardrobes, receive outfit recommendations, and explore AI-generated fashion looks.The project is being developed using Kotlin and Jetpack Compose for Android, with Python-based AI models and backend integration planned for intelligent features.
 
 ## 🎯 Project Objectives
 
@@ -23,9 +19,8 @@ The project is being developed using Kotlin and Jetpack Compose for Android, wit
 - Provide digital wardrobe management.
 - Recommend suitable clothing combinations using AI.
 - Generate new fashion outfit ideas and images.
-- Implement virtual try-on functionality.
 - Provide an intelligent AI fashion assistant.
-- Help users organize and manage their personal clothing collections.
+- Help users organize and manage their collections.
 - Create a personalized fashion experience based on clothing preferences and occasions.
 
 ## ✨ Key Features
@@ -40,7 +35,7 @@ The project is being developed using Kotlin and Jetpack Compose for Android, wit
 ### 2. 🤖 AI Outfit Recommendations
 **Planned AI integration**
 
-- Suggest matching clothing combinations.
+- Suggest different combinations.
 - Recommend outfits based on clothing categories.
 - Match colors and fashion styles.
 - Provide outfit ideas for different occasions.
@@ -55,15 +50,7 @@ The project is being developed using Kotlin and Jetpack Compose for Android, wit
 - Discover casual, formal, traditional, and modern looks.
 - Explore additional combinations beyond existing wardrobe items.
 
-### 4.  Virtual Try-On
-**IDM-VTON integration in development**
-
-- Upload a person image.
-- Select a clothing item.
-- Generate a virtual try-on result.
-- Preview how selected clothing may look on a person.
-
-### 5. 💬 AI Fashion Assistant
+### 4. 💬 AI Fashion Assistant
 **Planned AI integration**
 
 - Ask fashion-related questions.
@@ -72,17 +59,12 @@ The project is being developed using Kotlin and Jetpack Compose for Android, wit
 - Explore fashion ideas for different occasions.
 - Get assistance with clothing combinations.
 
-### 6. 📅 Outfit Calendar
-- Organize outfit ideas.
-- Plan clothing choices for upcoming days.
-- Manage outfit schedules.
-
-### 7. ❤️ Favorites & Wishlist
+### 5. ❤️ Favorites 
 - Save favorite outfits.
 - Keep track of preferred clothing styles.
 - Manage wishlist items.
 
-### 8. 👤 User Profile
+### 6. 👤 User Profile
 - User account interface.
 - Personal profile management.
 - Authentication integration planned.
@@ -106,7 +88,6 @@ The project is being developed using Kotlin and Jetpack Compose for Android, wit
 |---|---|
 | Python | AI development |
 | PyTorch | Deep learning framework |
-| IDM-VTON | Virtual try-on |
 | Stable Diffusion XL | Planned fashion image generation |
 | Fashion Recommendation Model | Planned outfit matching |
 | Large Language Model (LLM) | Planned AI fashion assistant |
@@ -132,10 +113,6 @@ The recommendation system will analyze clothing categories, colors, styles, and 
 
 ### AI Image Generation
 Stable Diffusion XL is planned for generating new fashion looks and outfit images from text prompts.
-
-### Virtual Try-On
-IDM-VTON (Improving Diffusion Models for Authentic Virtual Try-On in the Wild) is being explored for realistic clothing visualization.
-
 
 ### AI Fashion Assistant
 A language-model-based assistant is planned to provide fashion advice, styling guidance, and personalized suggestions.
@@ -177,7 +154,6 @@ The planned system architecture consists of three main layers:
 **3. AI Processing Layer**
 - Outfit recommendation model
 - Image generation model
-- IDM-VTON virtual try-on
 - AI fashion assistant
 
 ### System Workflow
@@ -195,17 +171,16 @@ The application includes the following screen structure:
 3. Signup Screen
 4. Home Screen
 5. Wardrobe Screen
-6. Add Clothes Screen
-7. Clothing Details Screen
+6. Add wardrobe items Screen
+7. Items Detail Screen
 8. Outfits Screen
 9. Outfit Preview Screen
 10. AI Outfit Recommendations
 11. AI Outfit Generator
 12. Outfit Calendar
 13. Favorites
-14. Wishlist
-15. AI Fashion Assistant
-16. User Profile
+14. AI Fashion Assistant
+15. User Profile
 
 
 ---
@@ -224,84 +199,19 @@ Current experimental environment:
 | GPU | NVIDIA Tesla T4 |
 | Virtual Environment | idm-env |
 
-The IDM-VTON repository has been cloned for virtual try-on experimentation.
-
 AI model dependencies, checkpoints, and inference testing are currently being configured.
-
----
-
-## 🚧 Development Status
-
-FashionFit AI is an ongoing development project.
-
-| Module | Status |
-|---|---|
-| Android project setup | Completed |
-| Kotlin and Jetpack Compose UI | Implemented |
-| Main application screens | Implemented |
-| Wardrobe interface | Implemented |
-| Camera and gallery selection | Implemented |
-| Fashion dataset collection | Available |
-| AI outfit recommendations | In Development |
-| AI outfit image generation | Planned |
-| IDM-VTON environment setup | In Development |
-| Virtual try-on inference | Pending |
-| AI Fashion Assistant | Planned |
-| FastAPI backend | Planned |
-| Firebase cloud integration | Pending |
-| Complete AI-Android integration | Pending |
-
 
 ---
 
 ## 🔮 Future Enhancements
 
 - Advanced personalized outfit recommendations.
-- Improved fashion compatibility analysis.
-- AI-powered clothing recognition.
-- More realistic AI-generated fashion images.
-- Virtual try-on with different clothing categories.
-- Intelligent fashion chatbot.
+- Improved outfit matching based on clothing colors and categories.
+- Enhanced AI-based clothing recognition.
+- Virtual try-on with support for different clothing categories.
+- Improved fashion chatbot for styling assistance.
 - Weather-based outfit recommendations.
-- Occasion-based styling suggestions.
-- Cloud-based wardrobe synchronization.
 - Personalized fashion preferences.
+- Enhanced functionality and performance.
+- Cloud backup and wardrobe synchronization.
 
----
-
-
-## ⚖️ License & Third-Party Models
-
-The FashionFit AI application is an independent project.
-
-Third-party models and repositories retain their respective licenses and attribution requirements.
-
-IDM-VTON is distributed under the CC BY-NC-SA 4.0 license. Its non-commercial and share-alike conditions must be respected.
-
-Stable Diffusion XL is distributed under the CreativeML Open RAIL++-M license.
-
-Please review the original model licenses before redistribution or commercial use.
-
----
-
-## 👩‍💻 Project Information
-
-**Project Name:** FashionFit AI
-
-**Project Type:** AI-Based Android Application
-
-**Platform:** Android
-
-**Programming Language:** Kotlin, Python
-
-**UI Framework:** Jetpack Compose
-
-**AI Framework:** PyTorch
-
-**Development Environment:** Android Studio & Google Colab
-
----
-
-### Fashion Meets Intelligence ✨
-
-FashionFit AI aims to make wardrobe organization, outfit discovery, and personal styling smarter through Artificial Intelligence.

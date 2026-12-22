@@ -1,4 +1,3 @@
-
 package com.example.fashionfitai
 
 import android.content.Context

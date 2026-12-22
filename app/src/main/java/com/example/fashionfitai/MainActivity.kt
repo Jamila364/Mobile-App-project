@@ -10,6 +10,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -67,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -141,6 +144,24 @@ fun StyleSenseApp() {
     val selectedPhotoPath = remember { mutableStateOf<String?>(null) }
     val photoPaths = remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val personPhotoPath = remember { mutableStateOf<String?>(null) }
+
+    // ---- Profile photo + account privacy (saved on this device, per account email) ----
+    val prefs = remember { context.getSharedPreferences("profile_prefs", Context.MODE_PRIVATE) }
+    val photoKey = "photo_${vm.userEmail}"
+    val privacyKey = "private_${vm.userEmail}"
+    val profilePhotoPath = remember(vm.userEmail) {
+        mutableStateOf(prefs.getString(photoKey, null)?.takeIf { File(it).exists() })
+    }
+    val isPrivateAccount = remember(vm.userEmail) { mutableStateOf(prefs.getBoolean(privacyKey, false)) }
+
+    fun setProfilePhoto(newPath: String?) {
+        val old = profilePhotoPath.value
+        if (old != null && old != newPath) File(old).delete()
+        profilePhotoPath.value = newPath
+        val editor = prefs.edit()
+        if (newPath == null) editor.remove(photoKey) else editor.putString(photoKey, newPath)
+        editor.apply()
+    }
     val selectedClothing = remember { mutableStateOf<String?>(null) }
     val aiResults = remember { mutableStateOf<List<Pair<String, Float>>>(emptyList()) }
     val aiLoading = remember { mutableStateOf(false) }
@@ -201,6 +222,32 @@ fun StyleSenseApp() {
         pendingPersonPhoto.value = file.absolutePath
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         personCameraLauncher.launch(uri)
+    }
+
+    val profileGalleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { saveGalleryImage(context, it)?.let { path -> setProfilePhoto(path) } }
+    }
+
+    val pendingProfilePhoto = rememberSaveable { mutableStateOf<String?>(null) }
+    val profileCameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val path = pendingProfilePhoto.value
+        if (success && path != null) {
+            setProfilePhoto(path)
+        } else if (path != null) {
+            File(path).delete()
+        }
+        pendingProfilePhoto.value = null
+    }
+
+    fun launchProfileCamera() {
+        val file = File(context.filesDir, "profile_${System.currentTimeMillis()}.jpg")
+        pendingProfilePhoto.value = file.absolutePath
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        profileCameraLauncher.launch(uri)
     }
 
     val screen = backStack.value.last()
@@ -439,6 +486,15 @@ fun StyleSenseApp() {
                 personPhotoPath = personPhotoPath.value,
                 onPickPersonPhoto = { personGalleryLauncher.launch("image/*") },
                 onTakePersonPhoto = { launchPersonCamera() },
+                profilePhotoPath = profilePhotoPath.value,
+                onPickProfilePhoto = { profileGalleryLauncher.launch("image/*") },
+                onTakeProfilePhoto = { launchProfileCamera() },
+                onRemoveProfilePhoto = { setProfilePhoto(null) },
+                isPrivate = isPrivateAccount.value,
+                onPrivacyChange = { value ->
+                    isPrivateAccount.value = value
+                    prefs.edit().putBoolean(privacyKey, value).apply()
+                },
                 onAsk = { q ->
                     // last message in the list is the question we just added, so leave it out of history
                     val history = assistantMessages.dropLast(1).takeLast(10).map {
@@ -494,6 +550,12 @@ fun MainAppScreen(
     personPhotoPath: String?,
     onPickPersonPhoto: () -> Unit,
     onTakePersonPhoto: () -> Unit,
+    profilePhotoPath: String?,
+    onPickProfilePhoto: () -> Unit,
+    onTakeProfilePhoto: () -> Unit,
+    onRemoveProfilePhoto: () -> Unit,
+    isPrivate: Boolean,
+    onPrivacyChange: (Boolean) -> Unit,
     onAsk: suspend (String) -> String,
     userName: String,
     userEmail: String,
@@ -824,8 +886,46 @@ fun MainAppScreen(
 
                         "Profile" -> {
                             Heading("Profile")
+
+                            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                if (profilePhotoPath != null) {
+                                    AsyncImage(
+                                        model = File(profilePhotoPath),
+                                        contentDescription = "Profile photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(120.dp).clip(CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier.size(120.dp).clip(CircleShape).background(LightPink),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.Person, contentDescription = null, tint = Pink, modifier = Modifier.size(64.dp))
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedButton(onClick = onTakeProfilePhoto, modifier = Modifier.weight(1f)) { Text("📷 Camera") }
+                                OutlinedButton(onClick = onPickProfilePhoto, modifier = Modifier.weight(1f)) { Text("🖼 Gallery") }
+                            }
+                            if (profilePhotoPath != null) {
+                                OutlinedButton(onClick = onRemoveProfilePhoto, modifier = Modifier.fillMaxWidth()) {
+                                    Text("🗑 Remove Photo")
+                                }
+                            }
+
                             Text("Name: ${userName.ifBlank { "Fashion Lover" }}")
                             Text("Email: $userEmail")
+
+                            Text("Account Privacy", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Dark)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = !isPrivate, onClick = { onPrivacyChange(false) })
+                                Text("Public")
+                                Spacer(Modifier.width(20.dp))
+                                RadioButton(selected = isPrivate, onClick = { onPrivacyChange(true) })
+                                Text("Private")
+                            }
+
                             MainButton("Sign Out") { onLogout() }
                         }
                     }
@@ -856,6 +956,26 @@ private fun FeatureCard(title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
+// There is no trousers emoji, so draw a simple pair of trousers
+@Composable
+private fun TrousersIcon(modifier: Modifier = Modifier, color: Color = Color(0xFF6D5D4B)) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * 0.20f, 0f)
+            lineTo(w * 0.80f, 0f)
+            lineTo(w * 0.88f, h)
+            lineTo(w * 0.56f, h)
+            lineTo(w * 0.50f, h * 0.35f)
+            lineTo(w * 0.44f, h)
+            lineTo(w * 0.12f, h)
+            close()
+        }
+        drawPath(path, color)
+    }
+}
+
 @Composable
 private fun WardrobeItemCard(
     name: String,
@@ -865,11 +985,23 @@ private fun WardrobeItemCard(
     onDelete: () -> Unit
 ) {
     val emoji = when (category) {
-        "Shirt", "T-Shirt" -> "👕"
-        "Jeans", "Trousers" -> "👖"
-        "Shoes", "Sneakers" -> "👟"
+        "Shirt" -> "👔"
+        "T-Shirt" -> "👕"
+        "Jeans" -> "👖"
+        "Shoes" -> "👞"
+        "Sneakers" -> "👟"
         "Heels" -> "👠"
         else -> "👗"
+    }
+    val tileColor = when (category) {
+        "Shirt" -> Color(0xFFE3F2FD)      // light blue
+        "T-Shirt" -> Color(0xFFE8F5E9)    // light green
+        "Jeans" -> Color(0xFFD6E4F5)      // denim
+        "Trousers" -> Color(0xFFEFEBE9)   // beige
+        "Shoes" -> Color(0xFFFFF3E0)      // light orange
+        "Sneakers" -> Color(0xFFE0F7FA)   // light cyan
+        "Heels" -> Color(0xFFFCE4EC)      // light pink
+        else -> LightPink
     }
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
@@ -893,16 +1025,24 @@ private fun WardrobeItemCard(
                     modifier = Modifier
                         .size(72.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(LightPink),
+                        .background(tileColor),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(emoji, fontSize = 28.sp)
+                    if (category == "Trousers") {
+                        TrousersIcon(Modifier.size(38.dp))
+                    } else {
+                        Text(emoji, fontSize = 28.sp)
+                    }
                 }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = Dark)
-                Text("Tap to view details", fontSize = 13.sp, color = Color.Gray)
+                Text(
+                    if (category != null) "$category · Tap to view details" else "Tap to view details",
+                    fontSize = 13.sp,
+                    color = Color.Gray
+                )
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Pink)

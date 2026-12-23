@@ -724,8 +724,8 @@ fun MainAppScreen(
                             MainButton("Add") { onAddClothes() }
                         }
 
-                        "Details" -> {
-                            Heading("Clothing Details")
+                        "Clothing Details" -> {
+                            Heading("Details")
                             val item = selectedClothing
                             if (item != null && clothes.contains(item)) {
                                 photoPaths[item]?.let { path ->

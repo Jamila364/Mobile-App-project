@@ -724,7 +724,7 @@ fun MainAppScreen(
                             MainButton("Add") { onAddClothes() }
                         }
 
-                        "Clothing Details" -> {
+                        "Details" -> {
                             Heading("Clothing Details")
                             val item = selectedClothing
                             if (item != null && clothes.contains(item)) {
@@ -744,7 +744,7 @@ fun MainAppScreen(
                                     onRecognize(item)
                                     onNavigate("Recognition")
                                 }
-                                MainButton("Delete Clothing") {
+                                MainButton("Delete") {
                                     onDelete(item)
                                     onBack()
                                 }
